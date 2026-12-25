@@ -14,9 +14,10 @@ android {
         versionCode = 13
         versionName = "1.0-alpha13-buildable-shell"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        externalNativeBuild { cmake { arguments += listOf("-DXAKAAI_WITH_LLAMA=OFF") } }
     }
     buildFeatures { compose = true }
-    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1"; arguments += "-DXAKAAI_WITH_LLAMA=OFF" } }
+    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
 }
 
 dependencies {
