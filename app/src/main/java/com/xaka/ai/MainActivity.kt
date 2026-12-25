@@ -116,13 +116,13 @@ private fun XakaApp(store: ChatHistoryStore, workspace: WorkspaceStore) {
                 if (showChats) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Ваши чаты", color = Color.White)
-                        TextButton(onClick = { val c = store.newChat(); chats = (chats + c).takeLast(50); activeId = c.id; showChats = false; store.save(chats) }) { Text("+ Создать") }
+                        TextButton(onClick = { val c = store.newChat(); chats = (chats + c).takeLast(50).toMutableList(); activeId = c.id; showChats = false; store.save(chats) }) { Text("+ Создать") }
                     }
                     LazyColumn(Modifier.weight(1f)) {
                         items(chats, key = { it.id }) { chat ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).background(Panel, RoundedCornerShape(12.dp)).clickable { activeId = chat.id; showChats = false }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(chat.title, Modifier.weight(1f), color = Color.White)
-                                IconButton(onClick = { chats = chats.filterNot { it.id == chat.id }.ifEmpty { listOf(store.newChat()) }; if (activeId == chat.id) activeId = chats.first().id; store.save(chats) }) { Icon(Icons.Default.Delete, "Удалить чат", tint = Color.LightGray) }
+                                IconButton(onClick = { chats = chats.filterNot { it.id == chat.id }.ifEmpty { listOf(store.newChat()) }.toMutableList(); if (activeId == chat.id) activeId = chats.first().id; store.save(chats) }) { Icon(Icons.Default.Delete, "Удалить чат", tint = Color.LightGray) }
                             }
                         }
                     }
