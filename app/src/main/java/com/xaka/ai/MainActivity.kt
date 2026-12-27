@@ -86,7 +86,30 @@ private fun XakaApp(store: ChatHistoryStore, workspace: WorkspaceStore) {
                 }
                 Row {
                     if (!page) {
-                        TextButton(enabled = !busy, onClick = { modelPicker.launch(arrayOf("application/octet-stream", "*/*")) }) { Text("GGUF", color = Purple) }
+                        TextButton(enabled = !busy && !NativeLlama.isLoaded(), onClick = {
+                            busy = true
+                            modelStatus = "Подключаюсь к серверу модели…"
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        ai.downloadRecommended { done, total ->
+                                            scope.launch {
+                                                val downloaded = done / (1024 * 1024)
+                                                val size = if (total > 0) total / (1024 * 1024) else 986
+                                                modelStatus = "Загрузка модели: $downloaded / $size МБ"
+                                            }
+                                        }
+                                    }
+                                    modelStatus = "Модель скачана. Загружаю в память…"
+                                    val loaded = withContext(Dispatchers.IO) { ai.load() }
+                                    modelStatus = if (loaded) "Qwen2.5 загружена • готова отвечать офлайн" else "Модель скачана, но не удалось загрузить. Возможно, мало свободной памяти."
+                                } catch (e: Exception) {
+                                    modelStatus = e.message ?: "Не удалось скачать модель"
+                                }
+                                busy = false
+                            }
+                        }) { Text("Скачать ИИ", color = Purple) }
+                        TextButton(enabled = !busy, onClick = { modelPicker.launch(arrayOf("application/octet-stream", "*/*")) }) { Text("Импорт GGUF", color = Purple) }
                         if (NativeLlama.isLoaded()) TextButton(enabled = !busy, onClick = {
                             busy = true
                             scope.launch {
