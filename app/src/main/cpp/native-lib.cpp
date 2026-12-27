@@ -126,7 +126,7 @@ Java_com_xaka_ai_engine_NativeLlama_nativeGenerate(JNIEnv *env, jobject, jstring
     if (token_count < 0) return to_jstring(env, "Ошибка токенизации запроса.");
     tokens.resize(static_cast<size_t>(token_count));
     if (tokens.empty() || tokens.size() >= llama_n_ctx(g_ctx)) return to_jstring(env, "Запрос слишком длинный для выбранного контекста.");
-    llama_memory_clear(llama_get_memory(g_ctx), true);
+    llama_kv_cache_clear(g_ctx);
     llama_sampler_reset(g_sampler);
     llama_batch batch = llama_batch_get_one(tokens.data(), (int)tokens.size());
     if (llama_decode(g_ctx, batch) != 0) return to_jstring(env, "Не удалось обработать запрос. Попробуй модель поменьше.");
