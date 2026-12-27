@@ -11,10 +11,10 @@ android {
         applicationId = "com.xaka.ai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "1.0-alpha13-buildable-shell"
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
-        externalNativeBuild { cmake { arguments += listOf("-DXAKAAI_WITH_LLAMA=OFF") } }
+        versionCode = 14
+        versionName = "1.0-alpha14-local-llm"
+        ndk { abiFilters += listOf("arm64-v8a") }
+        externalNativeBuild { cmake { arguments += listOf("-DXAKAAI_WITH_LLAMA=ON") } }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
