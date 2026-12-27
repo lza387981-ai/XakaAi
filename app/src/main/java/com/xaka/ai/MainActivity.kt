@@ -58,6 +58,16 @@ private fun XakaApp(store: ChatHistoryStore, workspace: WorkspaceStore) {
     var modelStatus by remember { mutableStateOf(ai.status()) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        if (ai.hasModel()) {
+            busy = true
+            modelStatus = "Загружаю сохранённую модель…"
+            val loaded = withContext(Dispatchers.IO) { runCatching { ai.load() }.getOrDefault(false) }
+            modelStatus = if (loaded) "Qwen2.5 загружена • работает офлайн" else "Модель сохранена, но не загрузилась. Попробуй освободить память или импортировать модель поменьше."
+            busy = false
+        }
+    }
     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             busy = true
@@ -91,8 +101,9 @@ private fun XakaApp(store: ChatHistoryStore, workspace: WorkspaceStore) {
                             modelStatus = "Подключаюсь к серверу модели…"
                             scope.launch {
                                 try {
-                                    withContext(Dispatchers.IO) {
-                                        ai.downloadRecommended { done, total ->
+                                    if (!ai.hasModel()) {
+                                        withContext(Dispatchers.IO) {
+                                            ai.downloadRecommended { done, total ->
                                             scope.launch {
                                                 val downloaded = done / (1024 * 1024)
                                                 val size = if (total > 0) total / (1024 * 1024) else 986
@@ -100,7 +111,8 @@ private fun XakaApp(store: ChatHistoryStore, workspace: WorkspaceStore) {
                                             }
                                         }
                                     }
-                                    modelStatus = "Модель скачана. Загружаю в память…"
+                                    }
+                                    modelStatus = "Загружаю модель в память…"
                                     val loaded = withContext(Dispatchers.IO) { ai.load() }
                                     modelStatus = if (loaded) "Qwen2.5 загружена • готова отвечать офлайн" else "Модель скачана, но не удалось загрузить. Возможно, мало свободной памяти."
                                 } catch (e: Exception) {
@@ -108,7 +120,7 @@ private fun XakaApp(store: ChatHistoryStore, workspace: WorkspaceStore) {
                                 }
                                 busy = false
                             }
-                        }) { Text("Скачать ИИ", color = Purple) }
+                        }) { Text(if (ai.hasModel()) "Загрузить ИИ" else "Скачать ИИ", color = Purple) }
                         TextButton(enabled = !busy, onClick = { modelPicker.launch(arrayOf("application/octet-stream", "*/*")) }) { Text("Импорт GGUF", color = Purple) }
                         if (NativeLlama.isLoaded()) TextButton(enabled = !busy, onClick = {
                             busy = true
