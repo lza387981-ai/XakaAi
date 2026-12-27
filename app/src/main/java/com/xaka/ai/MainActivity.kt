@@ -14,6 +14,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -27,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.ImeAction
 import com.xaka.ai.engine.*
 
 private val Bg = Color(0xFF101018)
@@ -58,6 +62,37 @@ private fun XakaApp(store: ChatHistoryStore, workspace: WorkspaceStore) {
     var modelStatus by remember { mutableStateOf(ai.status()) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val messageListState = rememberLazyListState()
+
+    val sendMessage: () -> Unit = {
+        val prompt = input.trim()
+        if (prompt.isNotEmpty() && !busy && !page && !showChats) {
+            val targetChat = active
+            val requestContext = store.buildContext(targetChat, prompt)
+            targetChat.messages.add(ChatMessage("user", prompt))
+            if (targetChat.title == "Новый чат") targetChat.title = prompt.take(28)
+            targetChat.updatedAt = System.currentTimeMillis()
+            store.save(chats)
+            chats = chats.toList().toMutableList()
+            input = ""
+            busy = true
+            scope.launch {
+                val answer = withContext(Dispatchers.IO) {
+                    try { ai.answer(requestContext) }
+                    catch (e: Exception) { "Не удалось получить ответ: ${e.message ?: "ошибка локального движка"}. Проверь, что GGUF-модель загружена и движок llama.cpp доступен." }
+                }
+                targetChat.messages.add(ChatMessage("assistant", answer.ifBlank { "Модель вернула пустой ответ. Попробуй другой запрос или проверь выбранную GGUF-модель." }))
+                targetChat.updatedAt = System.currentTimeMillis()
+                store.save(chats)
+                chats = chats.toList().toMutableList()
+                busy = false
+            }
+        }
+    }
+
+    LaunchedEffect(active.id, active.messages.size, busy) {
+        if (active.messages.isNotEmpty()) messageListState.animateScrollToItem(active.messages.lastIndex)
+    }
 
     LaunchedEffect(Unit) {
         if (ai.hasModel()) {
@@ -87,6 +122,7 @@ private fun XakaApp(store: ChatHistoryStore, workspace: WorkspaceStore) {
             Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
+                .imePadding()
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
@@ -168,7 +204,7 @@ private fun XakaApp(store: ChatHistoryStore, workspace: WorkspaceStore) {
                     }
                 } else {
                     Text(modelStatus, color = Color.Gray, style = MaterialTheme.typography.labelSmall, modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp))
-                    LazyColumn(Modifier.weight(1f), reverseLayout = false) {
+                    LazyColumn(Modifier.weight(1f), state = messageListState, reverseLayout = false) {
                         items(active.messages) { msg ->
                             Column(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(if (msg.role == "user") Color(0xFF29223B) else Panel, RoundedCornerShape(14.dp)).padding(12.dp)) {
                                 Text(if (msg.role == "user") "Вы" else "XakaAI", color = Purple, style = MaterialTheme.typography.labelSmall)
@@ -178,24 +214,8 @@ private fun XakaApp(store: ChatHistoryStore, workspace: WorkspaceStore) {
                         if (active.messages.isEmpty()) item { Text("Привет! Это восстановленная оболочка XakaAI. Чаты изолированы друг от друга.", color = Color.LightGray, modifier = Modifier.padding(12.dp)) }
                     }
                     Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Field(input, { input = it }, "Напишите сообщение…", Modifier.weight(1f))
-                        IconButton(enabled = !busy, onClick = {
-                            val prompt = input.trim()
-                            if (prompt.isNotEmpty()) {
-                                val requestContext = store.buildContext(active, prompt)
-                                active.messages.add(ChatMessage("user", prompt))
-                                if (active.title == "Новый чат") active.title = prompt.take(28)
-                                active.updatedAt = System.currentTimeMillis(); store.save(chats); chats = chats.toMutableList(); input = ""; busy = true
-                                scope.launch {
-                                    val answer = withContext(Dispatchers.IO) {
-                                        try { ai.answer(requestContext) }
-                                        catch (e: Exception) { "Не удалось получить ответ: ${e.message ?: "ошибка локального движка"}. Проверь GGUF-модель и сборку llama.cpp." }
-                                    }
-                                    active.messages.add(ChatMessage("assistant", answer.ifBlank { "Модель вернула пустой ответ. Попробуй другой запрос или модель." }))
-                                    active.updatedAt = System.currentTimeMillis(); store.save(chats); chats = chats.toMutableList(); busy = false
-                                }
-                            }
-                        }) { Icon(Icons.Default.Send, "Отправить", tint = Purple) }
+                        Field(input, { input = it }, "Напишите сообщение…", Modifier.weight(1f), onSend = sendMessage)
+                        IconButton(enabled = !busy, onClick = sendMessage) { Icon(Icons.Default.Send, "Отправить", tint = Purple) }
                     }
                 }
             }
@@ -206,9 +226,9 @@ private fun XakaApp(store: ChatHistoryStore, workspace: WorkspaceStore) {
 }
 
 @Composable
-private fun Field(value: String, onValue: (String) -> Unit, hint: String, modifier: Modifier = Modifier) {
+private fun Field(value: String, onValue: (String) -> Unit, hint: String, modifier: Modifier = Modifier, onSend: (() -> Unit)? = null) {
     Box(modifier.padding(vertical = 8.dp)) {
         if (value.isEmpty()) Text(hint, color = Color.Gray)
-        BasicTextField(value, onValue, modifier = Modifier.fillMaxWidth(), textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White), singleLine = true)
+        BasicTextField(value = value, onValueChange = onValue, modifier = Modifier.fillMaxWidth(), textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White), singleLine = true, keyboardOptions = KeyboardOptions(imeAction = if (onSend != null) ImeAction.Send else ImeAction.Done), keyboardActions = KeyboardActions(onSend = { onSend?.invoke() }))
     }
 }
